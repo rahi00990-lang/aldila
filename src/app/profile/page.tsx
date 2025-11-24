@@ -1,0 +1,91 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { User, Share2, Download, Settings, LogOut, Users, UserPlus, Gift, FileText, CreditCard, Star, Award } from "lucide-react";
+import Link from "next/link";
+
+export default function ProfilePage() {
+    const [hasActivePlan, setHasActivePlan] = useState(false);
+
+    useEffect(() => {
+        // Check if user has purchased any VIP
+        const purchases = JSON.parse(localStorage.getItem("vip_purchases") || "[]");
+        setHasActivePlan(purchases.length > 0);
+    }, []);
+
+    return (
+        <div className="pb-20">
+            {/* Header Profile Info */}
+            <div className="bg-card p-6 rounded-b-3xl shadow-lg border-b border-border">
+                <div className="flex flex-col items-center gap-3">
+                    <div className="relative">
+                        <div className="w-20 h-20 bg-primary rounded-full flex items-center justify-center border-4 border-background">
+                            <User className="w-10 h-10 text-primary-foreground" />
+                        </div>
+                        {/* Active User Badge */}
+                        {hasActivePlan && (
+                            <div className="absolute -bottom-2 -right-2 bg-primary rounded-full p-1.5 border-2 border-background">
+                                <Award className="w-4 h-4 text-primary-foreground" />
+                            </div>
+                        )}
+                    </div>
+                    <div className="text-center">
+                        <div className="flex items-center gap-2 justify-center">
+                            <h2 className="text-xl font-bold">ফোন : 01850822479</h2>
+                            {hasActivePlan && (
+                                <span className="bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-full font-bold">
+                                    Active
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-muted-foreground text-sm">আইডি: 6249</p>
+                    </div>
+                </div>
+            </div>
+
+            <div className="p-4 space-y-6 -mt-4">
+                {/* Balance Card */}
+                <div className="bg-card p-6 rounded-xl border border-border shadow-sm text-center space-y-2">
+                    <h3 className="text-muted-foreground">অ্যাকাউন্ট ব্যালেন্স</h3>
+                    <div className="text-3xl font-bold text-primary">৳200.00</div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="grid grid-cols-3 gap-4">
+                    <Link href="/recharge" className="bg-primary text-primary-foreground font-bold py-3 rounded-lg text-sm transition-all duration-300 hover:opacity-90 hover:scale-105 hover:shadow-[0_0_15px_rgba(132,204,22,0.5)] flex items-center justify-center">
+                        রিচার্জ
+                    </Link>
+                    <Link href="/withdraw" className="bg-primary text-primary-foreground font-bold py-3 rounded-lg text-sm transition-all duration-300 hover:opacity-90 hover:scale-105 hover:shadow-[0_0_15px_rgba(132,204,22,0.5)] flex items-center justify-center">
+                        উত্তোলন
+                    </Link>
+                    <Link href="/history" className="bg-primary text-primary-foreground font-bold py-3 rounded-lg text-sm transition-all duration-300 hover:opacity-90 hover:scale-105 hover:shadow-[0_0_15px_rgba(132,204,22,0.5)] flex items-center justify-center">
+                        হিস্ট্রি
+                    </Link>
+                </div>
+
+                {/* Menu Grid */}
+                <div className="grid grid-cols-3 gap-3">
+                    {[
+                        { name: "অ্যাপ", icon: Download, href: "/" },
+                        { name: "রেফার", icon: Users, href: "/refer" },
+                        { name: "আমন্ত্রণ", icon: UserPlus, href: "/refer" },
+                        { name: "বোনাস", icon: Gift, href: "/products" },
+                        { name: "বিবরণী", icon: FileText, href: "/history" },
+                        { name: "প্ল্যান লেভেল", icon: Star, href: "/plan" },
+                    ].map((item, i) => (
+                        <Link key={i} href={item.href} className="flex flex-col items-center justify-center p-4 gap-2 bg-card rounded-xl border border-border hover:border-primary/50 hover:shadow-[0_0_15px_rgba(132,204,22,0.2)] transition-all duration-300 group">
+                            <item.icon className="w-6 h-6 text-primary group-hover:scale-110 transition-transform" />
+                            <span className="text-xs font-medium group-hover:text-primary transition-colors">{item.name}</span>
+                        </Link>
+                    ))}
+                </div>
+
+                {/* Logout Button */}
+                <button className="w-full bg-red-500/10 text-red-500 border border-red-500/20 font-bold py-3 rounded-xl hover:bg-red-500/20 transition-colors flex items-center justify-center gap-2">
+                    <LogOut className="w-5 h-5" />
+                    লগআউট
+                </button>
+            </div>
+        </div>
+    );
+}
