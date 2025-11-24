@@ -1,17 +1,21 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, updateDoc, arrayUnion, increment, collection, query, where, getDocs } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { useToast } from "@/contexts/ToastContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { Eye, EyeOff, RefreshCw } from "lucide-react";
 
 export default function RegisterPage() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { showToast } = useToast();
+    const { user, loading: authLoading } = useAuth();
     const [phoneNumber, setPhoneNumber] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
@@ -22,6 +26,21 @@ export default function RegisterPage() {
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [agreedToTerms, setAgreedToTerms] = useState(false);
+
+    // Redirect if already logged in
+    useEffect(() => {
+        if (!authLoading && user) {
+            router.push("/");
+        }
+    }, [user, authLoading, router]);
+
+    // Check for referral code in URL
+    useEffect(() => {
+        const refCode = searchParams.get("ref");
+        if (refCode) {
+            setReferrerCode(refCode);
+        }
+    }, [searchParams]);
 
     // Generate random captcha
     const generateCaptcha = () => {
@@ -37,6 +56,31 @@ export default function RegisterPage() {
     useEffect(() => {
         generateCaptcha();
     }, []);
+
+    // Generate unique referral code
+    const generateReferralCode = () => {
+        return "USER" + Math.random().toString(36).substring(2, 10).toUpperCase();
+    };
+
+    // Find user by referral code
+    const findUserByReferralCode = async (code: string) => {
+        try {
+            const usersRef = collection(db, "users");
+            const q = query(usersRef, where("referralCode", "==", code));
+            const querySnapshot = await getDocs(q);
+
+            if (!querySnapshot.empty) {
+                return {
+                    uid: querySnapshot.docs[0].id,
+                    data: querySnapshot.docs[0].data()
+                };
+            }
+            return null;
+        } catch (error) {
+            console.error("Error finding user:", error);
+            return null;
+        }
+    };
 
     const handleRegister = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -81,18 +125,55 @@ export default function RegisterPage() {
 
             // Create user
             const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-            const user = userCredential.user;
+            const newUser = userCredential.user;
 
-            // Save additional user data to Firestore
-            await setDoc(doc(db, "users", user.uid), {
+            // Generate referral code for new user
+            const myReferralCode = generateReferralCode();
+
+            // Check if referrer exists
+            let referrerUid = null;
+            if (referrerCode) {
+                const referrer = await findUserByReferralCode(referrerCode);
+                if (referrer) {
+                    referrerUid = referrer.uid;
+                }
+            }
+
+            // Save new user data to Firestore
+            await setDoc(doc(db, "users", newUser.uid), {
                 phoneNumber: phoneNumber,
-                referrerCode: referrerCode || null,
-                balance: 0,
-                createdAt: new Date().toISOString(),
                 userId: Math.floor(1000 + Math.random() * 9000).toString(),
+                balance: referrerUid ? 5 : 0, // ৫ টাকা bonus if referred
+                createdAt: new Date().toISOString(),
+
+                // Referral fields
+                referralCode: myReferralCode,
+                referredBy: referrerUid || null,
+                referredUsers: [],
+                referCount: 0,
+                activeReferCount: 0,
+
+                // Plan fields
+                activePlans: [],
+                planHistory: [],
+                planLevel: 0,
+                isActive: false,
+
+                // Earnings
+                totalEarnings: referrerUid ? 5 : 0
             });
 
-            showToast("রেজিস্ট্রেশন সফল হয়েছে!", "success");
+            // If referred, update referrer's data and give bonus
+            if (referrerUid) {
+                await updateDoc(doc(db, "users", referrerUid), {
+                    referredUsers: arrayUnion(newUser.uid),
+                    referCount: increment(1),
+                    balance: increment(5), // ৫ টাকা bonus to referrer
+                    totalEarnings: increment(5)
+                });
+            }
+
+            showToast("রেজিস্ট্রেশন সফল হয়েছে!" + (referrerUid ? " উভয়ে ৫ টাকা বোনাস পেয়েছেন!" : ""), "success");
             router.push("/");
         } catch (error: any) {
             console.error("Registration error:", error);
@@ -108,12 +189,32 @@ export default function RegisterPage() {
         }
     };
 
+    // Show loading while checking authentication
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-black flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+                    <p className="text-muted-foreground">লোড হচ্ছে...</p>
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-[#1a2f2f] via-[#1f3838] to-[#1a2f2f] flex items-center justify-center p-4">
+        <div className="min-h-screen bg-black flex items-center justify-center p-4">
             <div className="w-full max-w-md">
                 {/* Logo/Header */}
                 <div className="text-center mb-8">
-                    <h1 className="text-3xl font-bold text-white mb-2">hoechs</h1>
+                    <div className="flex justify-center mb-4">
+                        <Image
+                            src="/logo-white.png"
+                            alt="Aldila Logo"
+                            width={250}
+                            height={250}
+                            className="object-contain"
+                        />
+                    </div>
                     <p className="text-sm text-gray-400">নতুন ব্যবহারকারীর রেজিস্ট্রেশন</p>
                 </div>
 

@@ -1,21 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useToast } from "@/contexts/ToastContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
     const router = useRouter();
     const { showToast } = useToast();
+    const { user, loading } = useAuth();
     const [phoneNumber, setPhoneNumber] = useState("");
     const [password, setPassword] = useState("");
     const [rememberMe, setRememberMe] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [loginLoading, setLoginLoading] = useState(false);
+
+    // Redirect if already logged in
+    useEffect(() => {
+        if (!loading && user) {
+            router.push("/");
+        }
+    }, [user, loading, router]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -30,12 +40,25 @@ export default function LoginPage() {
             return;
         }
 
-        setLoading(true);
+        setLoginLoading(true);
 
         try {
-            // Convert phone to email format for Firebase (since Firebase doesn't support phone auth in web without SMS)
+            // Convert phone to email format for Firebase
             const email = `${phoneNumber}@aldila.com`;
-            await signInWithEmailAndPassword(auth, email, password);
+            const userCredential = await signInWithEmailAndPassword(auth, email, password);
+
+            // Check if user is banned
+            const { getDoc, doc } = await import("firebase/firestore");
+            const { db } = await import("@/lib/firebase");
+            const userDoc = await getDoc(doc(db, "users", userCredential.user.uid));
+
+            if (userDoc.exists() && userDoc.data().isBanned) {
+                // User is banned, sign them out immediately
+                await auth.signOut();
+                showToast("আপনার অ্যাকাউন্ট ব্যান করা হয়েছে। সাপোর্টে যোগাযোগ করুন।", "error");
+                setLoginLoading(false);
+                return;
+            }
 
             showToast("সফলভাবে লগইন হয়েছে!", "success");
             router.push("/");
@@ -49,16 +72,37 @@ export default function LoginPage() {
                 showToast("লগইন ব্যর্থ হয়েছে", "error");
             }
         } finally {
-            setLoading(false);
+            setLoginLoading(false);
         }
     };
 
+    // Show loading while checking authentication
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-black flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+                    <p className="text-muted-foreground">লোড হচ্ছে...</p>
+                </div>
+            </div>
+        );
+    }
+
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-[#1a2f2f] via-[#1f3838] to-[#1a2f2f] flex items-center justify-center p-4">
+        <div className="min-h-screen bg-black flex items-center justify-center p-4">
             <div className="w-full max-w-md">
                 {/* Logo/Header */}
                 <div className="text-center mb-8">
-                    <h1 className="text-3xl font-bold text-white mb-2">hoechs</h1>
+                    <div className="flex justify-center mb-4">
+                        <Image
+                            src="/logo-white.png"
+                            alt="Aldila Logo"
+                            width={250}
+                            height={250}
+                            className="object-contain"
+                        />
+                    </div>
                     <p className="text-sm text-gray-400">লগইন সিস্টেম - সাইন-ইন নির্বাচন</p>
                 </div>
 
@@ -114,10 +158,10 @@ export default function LoginPage() {
                     {/* Login Button */}
                     <button
                         type="submit"
-                        disabled={loading}
+                        disabled={loginLoading}
                         className="w-full bg-primary hover:opacity-90 text-black font-bold py-3 rounded-lg transition-opacity disabled:opacity-50"
                     >
-                        {loading ? "লগইন হচ্ছে..." : "লগইন করুন"}
+                        {loginLoading ? "লগইন হচ্ছে..." : "লগইন করুন"}
                     </button>
 
                     {/* Terms */}

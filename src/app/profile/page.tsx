@@ -1,17 +1,52 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import { User, Share2, Download, Settings, LogOut, Users, UserPlus, Gift, FileText, CreditCard, Star, Award } from "lucide-react";
 import Link from "next/link";
+import { useToast } from "@/contexts/ToastContext";
 
 export default function ProfilePage() {
-    const [hasActivePlan, setHasActivePlan] = useState(false);
+    const { user, userData, loading, logout } = useAuth();
+    const router = useRouter();
+    const { showToast } = useToast();
+
+    // Use Firestore data for active status
+    const hasActivePlan = userData?.isActive || false;
 
     useEffect(() => {
-        // Check if user has purchased any VIP
-        const purchases = JSON.parse(localStorage.getItem("vip_purchases") || "[]");
-        setHasActivePlan(purchases.length > 0);
-    }, []);
+        if (!loading && !user) {
+            router.push("/login");
+        }
+    }, [user, loading, router]);
+
+    const handleLogout = async () => {
+        try {
+            await logout();
+            showToast("সফলভাবে লগআউট হয়েছে", "success");
+            router.push("/login");
+        } catch (error) {
+            showToast("লগআউট ব্যর্থ হয়েছে", "error");
+        }
+    };
+
+    // Show loading state
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+                    <p className="text-muted-foreground">লোড হচ্ছে...</p>
+                </div>
+            </div>
+        );
+    }
+
+    // If not authenticated, don't render (will redirect)
+    if (!user || !userData) {
+        return null;
+    }
 
     return (
         <div className="pb-20">
@@ -31,14 +66,14 @@ export default function ProfilePage() {
                     </div>
                     <div className="text-center">
                         <div className="flex items-center gap-2 justify-center">
-                            <h2 className="text-xl font-bold">ফোন : 01850822479</h2>
+                            <h2 className="text-xl font-bold">ফোন : {userData.phoneNumber}</h2>
                             {hasActivePlan && (
                                 <span className="bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-full font-bold">
                                     Active
                                 </span>
                             )}
                         </div>
-                        <p className="text-muted-foreground text-sm">আইডি: 6249</p>
+                        <p className="text-muted-foreground text-sm">আইডি: {userData.userId}</p>
                     </div>
                 </div>
             </div>
@@ -47,7 +82,7 @@ export default function ProfilePage() {
                 {/* Balance Card */}
                 <div className="bg-card p-6 rounded-xl border border-border shadow-sm text-center space-y-2">
                     <h3 className="text-muted-foreground">অ্যাকাউন্ট ব্যালেন্স</h3>
-                    <div className="text-3xl font-bold text-primary">৳200.00</div>
+                    <div className="text-3xl font-bold text-primary">৳{userData.balance.toFixed(2)}</div>
                 </div>
 
                 {/* Action Buttons */}
@@ -81,7 +116,10 @@ export default function ProfilePage() {
                 </div>
 
                 {/* Logout Button */}
-                <button className="w-full bg-red-500/10 text-red-500 border border-red-500/20 font-bold py-3 rounded-xl hover:bg-red-500/20 transition-colors flex items-center justify-center gap-2">
+                <button
+                    onClick={handleLogout}
+                    className="w-full bg-red-500/10 text-red-500 border border-red-500/20 font-bold py-3 rounded-xl hover:bg-red-500/20 transition-colors flex items-center justify-center gap-2"
+                >
                     <LogOut className="w-5 h-5" />
                     লগআউট
                 </button>

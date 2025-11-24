@@ -1,9 +1,13 @@
-import type { Metadata } from "next";
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { BottomNav } from "@/components/BottomNav";
 import { Header } from "@/components/Header";
-import { ToastProvider } from "@/contexts/ToastContext";
+import { ToastProvider, useToast } from "@/contexts/ToastContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { useEffect } from "react";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,10 +19,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Aldila",
-  description: "Earn money by completing tasks",
-};
+function LayoutContent({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { userData, user, logout } = useAuth();
+  const { showToast } = useToast();
+
+  // Hide Header and BottomNav on login, register, and admin panel pages
+  const hideNavigation = pathname === "/login" || pathname === "/register" || pathname?.startsWith("/aldilaadmin");
+
+  // Check if user is banned
+  useEffect(() => {
+    if (user && userData && userData.isBanned) {
+      showToast("আপনার অ্যাকাউন্ট ব্যান করা হয়েছে। সাপোর্টে যোগাযোগ করুন।", "error");
+      logout();
+      router.push("/login");
+    }
+  }, [user, userData, router, logout, showToast]);
+
+  return (
+    <>
+      {!hideNavigation && <Header />}
+      <main className={hideNavigation ? "min-h-screen" : "pb-20 min-h-screen"}>
+        {children}
+      </main>
+      {!hideNavigation && <BottomNav />}
+    </>
+  );
+}
 
 export default function RootLayout({
   children,
@@ -27,15 +55,17 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <title>Aldila</title>
+        <meta name="description" content="Earn money by completing tasks" />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
         <ToastProvider>
-          <Header />
-          <main className="pb-20 min-h-screen">
-            {children}
-          </main>
-          <BottomNav />
+          <AuthProvider>
+            <LayoutContent>{children}</LayoutContent>
+          </AuthProvider>
         </ToastProvider>
       </body>
     </html>

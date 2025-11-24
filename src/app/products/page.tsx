@@ -1,8 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ExternalLink, CheckCircle, Clock, TrendingUp, Award } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
+import { ExternalLink, CheckCircle, Clock, TrendingUp, Award, ShoppingBag } from "lucide-react";
 import { useToast } from "@/contexts/ToastContext";
+import Link from "next/link";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 interface Task {
     id: string;
@@ -10,6 +15,7 @@ interface Task {
     description: string;
     reward: number;
     link: string;
+    isActive: boolean;
 }
 
 interface TaskCompletion {
@@ -19,55 +25,51 @@ interface TaskCompletion {
     completedAt?: number;
 }
 
-// Sample tasks (in real app, these would come from admin panel)
-const SAMPLE_TASKS: Task[] = [
-    {
-        id: "task-1",
-        title: "YouTube ভিডিও দেখুন",
-        description: "আমাদের অফিসিয়াল ভিডিও দেখে লাইক করুন",
-        reward: 5,
-        link: "https://youtube.com"
-    },
-    {
-        id: "task-2",
-        title: "Facebook পেজ ফলো করুন",
-        description: "আমাদের Facebook পেজে গিয়ে ফলো করুন",
-        reward: 3,
-        link: "https://facebook.com"
-    },
-    {
-        id: "task-3",
-        title: "Telegram চ্যানেল জয়েন করুন",
-        description: "আমাদের Telegram চ্যানেলে জয়েন করুন",
-        reward: 4,
-        link: "https://t.me/aldila"
-    },
-    {
-        id: "task-4",
-        title: "Instagram Follow করুন",
-        description: "Instagram এ আমাদের পেজ ফলো করুন",
-        reward: 3,
-        link: "https://instagram.com"
-    },
-    {
-        id: "task-5",
-        title: "WhatsApp Group Join",
-        description: "WhatsApp গ্রুপে জয়েন করুন",
-        reward: 5,
-        link: "https://whatsapp.com"
-    },
-];
-
 export default function TasksPage() {
+    const router = useRouter();
+    const { user, userData, loading } = useAuth();
     const [tasks, setTasks] = useState<Task[]>([]);
+    const [tasksLoading, setTasksLoading] = useState(true);
     const [completions, setCompletions] = useState<TaskCompletion[]>([]);
     const [todayCompleted, setTodayCompleted] = useState(0);
     const [todayEarnings, setTodayEarnings] = useState(0);
+    const [hasPlan, setHasPlan] = useState(false);
     const { showToast } = useToast();
 
+    // Check authentication
     useEffect(() => {
-        // Load tasks (in production, fetch from API)
-        setTasks(SAMPLE_TASKS);
+        if (!loading && !user) {
+            router.push("/login");
+        }
+    }, [user, loading, router]);
+
+    useEffect(() => {
+        // Check if user has active plan from Firestore
+        setHasPlan(userData?.isActive || false);
+
+        // Fetch tasks from Firestore
+        const fetchTasks = async () => {
+            try {
+                const tasksQuery = query(
+                    collection(db, "tasks"),
+                    where("isActive", "==", true)
+                );
+                const tasksSnapshot = await getDocs(tasksQuery);
+                const tasksData = tasksSnapshot.docs.map((doc) => ({
+                    id: doc.id,
+                    ...doc.data(),
+                })) as Task[];
+                setTasks(tasksData);
+            } catch (error) {
+                console.error("Error fetching tasks:", error);
+            } finally {
+                setTasksLoading(false);
+            }
+        };
+
+        if (user) {
+            fetchTasks();
+        }
 
         // Load task completions from localStorage
         const saved = JSON.parse(localStorage.getItem("task_completions") || "[]");
@@ -78,7 +80,7 @@ export default function TasksPage() {
 
         // Check for tasks that should be completed
         checkCompletions(saved);
-    }, []);
+    }, [user, userData]);
 
     const calculateTodayStats = (savedCompletions: TaskCompletion[]) => {
         const today = new Date().toDateString();
@@ -90,7 +92,7 @@ export default function TasksPage() {
         setTodayCompleted(todayTasks.length);
 
         const earnings = todayTasks.reduce((sum, completion) => {
-            const task = SAMPLE_TASKS.find(t => t.id === completion.taskId);
+            const task = tasks.find(t => t.id === completion.taskId);
             return sum + (task?.reward || 0);
         }, 0);
 
@@ -162,6 +164,48 @@ export default function TasksPage() {
         return completion && !completion.completed;
     };
 
+    // Show loading state
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+                    <p className="text-muted-foreground">লোড হচ্ছে...</p>
+                </div>
+            </div>
+        );
+    }
+
+    // If not authenticated, don't render (will redirect)
+    if (!user || !userData) {
+        return null;
+    }
+
+    // If no plan purchased, show message
+    if (!hasPlan) {
+        return (
+            <div className="pb-20 min-h-screen bg-background p-4 flex items-center justify-center">
+                <div className="max-w-md w-full space-y-6">
+                    <div className="bg-card p-8 rounded-xl border border-border text-center space-y-4">
+                        <div className="w-20 h-20 bg-primary/20 rounded-full flex items-center justify-center mx-auto">
+                            <ShoppingBag className="w-10 h-10 text-primary" />
+                        </div>
+                        <h2 className="text-2xl font-bold text-white">Plan প্রয়োজন!</h2>
+                        <p className="text-muted-foreground">
+                            টাস্ক দেখতে এবং সম্পন্ন করতে আপনাকে প্রথমে একটি VIP Plan কিনতে হবে।
+                        </p>
+                        <Link
+                            href="/"
+                            className="inline-block w-full bg-primary text-primary-foreground font-bold py-3 rounded-xl hover:opacity-90 transition-opacity"
+                        >
+                            Plan কিনুন
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="pb-20 min-h-screen bg-background p-4 space-y-6">
             {/* Header */}
@@ -200,68 +244,79 @@ export default function TasksPage() {
                     উপলব্ধ টাস্ক
                 </h2>
 
-                {tasks.map((task) => {
-                    const completed = isTaskCompleted(task.id);
-                    const inProgress = isTaskInProgress(task.id);
+                {tasksLoading ? (
+                    <div className="text-center py-8">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                        <p className="text-muted-foreground">Loading tasks...</p>
+                    </div>
+                ) : tasks.length === 0 ? (
+                    <div className="bg-card p-8 rounded-xl border border-border text-center">
+                        <p className="text-muted-foreground">No tasks available at the moment</p>
+                    </div>
+                ) : (
+                    tasks.map((task) => {
+                        const completed = isTaskCompleted(task.id);
+                        const inProgress = isTaskInProgress(task.id);
 
-                    return (
-                        <div
-                            key={task.id}
-                            className={`bg-card p-4 rounded-xl border transition-all ${completed
+                        return (
+                            <div
+                                key={task.id}
+                                className={`bg-card p-4 rounded-xl border transition-all ${completed
                                     ? 'border-primary/50 bg-primary/5'
                                     : 'border-border hover:border-primary/30'
-                                }`}
-                        >
-                            <div className="flex items-start justify-between gap-4">
-                                <div className="flex-1 space-y-2">
-                                    <div className="flex items-center gap-2">
-                                        <h3 className="font-bold text-white">{task.title}</h3>
-                                        {completed && (
-                                            <CheckCircle className="w-5 h-5 text-primary" />
-                                        )}
-                                        {inProgress && (
-                                            <Clock className="w-5 h-5 text-yellow-500 animate-pulse" />
-                                        )}
-                                    </div>
-                                    <p className="text-sm text-muted-foreground">{task.description}</p>
-                                    <div className="flex items-center gap-4">
-                                        <div className="flex items-center gap-1 text-primary font-bold">
-                                            <span>৳{task.reward}</span>
+                                    }`}
+                            >
+                                <div className="flex items-start justify-between gap-4">
+                                    <div className="flex-1 space-y-2">
+                                        <div className="flex items-center gap-2">
+                                            <h3 className="font-bold text-white">{task.title}</h3>
+                                            {completed && (
+                                                <CheckCircle className="w-5 h-5 text-primary" />
+                                            )}
+                                            {inProgress && (
+                                                <Clock className="w-5 h-5 text-yellow-500 animate-pulse" />
+                                            )}
                                         </div>
-                                        {completed && (
-                                            <span className="text-xs text-primary">✓ সম্পন্ন</span>
-                                        )}
-                                        {inProgress && (
-                                            <span className="text-xs text-yellow-500">⏳ প্রসেসিং...</span>
-                                        )}
+                                        <p className="text-sm text-muted-foreground">{task.description}</p>
+                                        <div className="flex items-center gap-4">
+                                            <div className="flex items-center gap-1 text-primary font-bold">
+                                                <span>৳{task.reward}</span>
+                                            </div>
+                                            {completed && (
+                                                <span className="text-xs text-primary">✓ সম্পন্ন</span>
+                                            )}
+                                            {inProgress && (
+                                                <span className="text-xs text-yellow-500">⏳ প্রসেসিং...</span>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
 
-                                {/* Go Button */}
-                                <button
-                                    onClick={() => handleGoClick(task)}
-                                    disabled={completed}
-                                    className={`px-6 py-3 rounded-lg font-bold text-sm transition-all flex items-center gap-2 ${completed
+                                    {/* Go Button */}
+                                    <button
+                                        onClick={() => handleGoClick(task)}
+                                        disabled={completed}
+                                        className={`px-6 py-3 rounded-lg font-bold text-sm transition-all flex items-center gap-2 ${completed
                                             ? 'bg-muted/20 text-muted-foreground cursor-not-allowed'
                                             : 'bg-primary text-primary-foreground hover:opacity-90 hover:scale-105'
-                                        }`}
-                                >
-                                    {completed ? (
-                                        <>
-                                            <CheckCircle className="w-4 h-4" />
-                                            Done
-                                        </>
-                                    ) : (
-                                        <>
-                                            <ExternalLink className="w-4 h-4" />
-                                            Go
-                                        </>
-                                    )}
-                                </button>
+                                            }`}
+                                    >
+                                        {completed ? (
+                                            <>
+                                                <CheckCircle className="w-4 h-4" />
+                                                Done
+                                            </>
+                                        ) : (
+                                            <>
+                                                <ExternalLink className="w-4 h-4" />
+                                                Go
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    );
-                })}
+                        );
+                    })
+                )}
             </div>
 
             {/* Info Box */}
@@ -269,7 +324,7 @@ export default function TasksPage() {
                 <h4 className="text-primary font-bold mb-2 text-sm">নির্দেশাবলী:</h4>
                 <ul className="space-y-1 text-xs text-muted-foreground">
                     <li>• "Go" বাটনে ক্লিক করে টাস্ক সম্পন্ন করুন</li>
-                    <li>• প্রতিটি টাস্ক সম্পন্ন হতে কিছু সময় লাগবে</li>
+                    <li>• প্রতিটি টাস্ক সঠিকভাবে সম্পন্ন না করলে আপনার অ্যাকাউন্ট বাতিল হয়ে জেতে পার</li>
                     <li>• সম্পন্ন হলে স্বয়ংক্রিয়ভাবে টাকা যুক্ত হবে</li>
                     <li>• প্রতিদিন নতুন টাস্ক পাবেন</li>
                 </ul>

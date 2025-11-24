@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, X } from "lucide-react";
 import { useToast } from "@/contexts/ToastContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface VipCardProps {
     level: number;
@@ -18,29 +19,45 @@ export function VipCard({ level, dailyIncome, totalRevenue, price, validity, max
     const [showConfirm, setShowConfirm] = useState(false);
     const [loading, setLoading] = useState(false);
     const { showToast } = useToast();
+    const { userData, purchasePlan } = useAuth();
 
-    const handlePurchase = () => {
+    const handlePurchase = async () => {
+        // Check if user has enough balance
+        if (!userData || userData.balance < price) {
+            showToast("আপনার পর্যাপ্ত ব্যালেন্স নেই!", "error");
+            setShowConfirm(false);
+            return;
+        }
+
         setLoading(true);
 
-        // Simulate purchase
-        setTimeout(() => {
-            const purchase = {
-                id: Date.now().toString(),
-                vipLevel: level,
+        try {
+            // Calculate expiry date
+            const purchaseDate = new Date();
+            const expiryDate = new Date(purchaseDate);
+            expiryDate.setDate(expiryDate.getDate() + validity);
+
+            // Create plan purchase object
+            const planPurchase = {
+                planId: `VIP${level}-${Date.now()}`,
+                level: level,
                 price: price,
-                date: new Date().toISOString(),
-                type: "vip_purchase"
+                purchaseDate: purchaseDate.toISOString(),
+                expiryDate: expiryDate.toISOString(),
+                isActive: true
             };
 
-            // Save to localStorage
-            const existingPurchases = JSON.parse(localStorage.getItem("vip_purchases") || "[]");
-            const updatedPurchases = [purchase, ...existingPurchases];
-            localStorage.setItem("vip_purchases", JSON.stringify(updatedPurchases));
+            // Purchase plan (saves to Firestore, deducts balance, sets active badge)
+            await purchasePlan(planPurchase);
 
             setLoading(false);
             setShowConfirm(false);
             showToast(`VIP ${level} সফলভাবে ক্রয় হয়েছে!`, "success");
-        }, 1500);
+        } catch (error) {
+            console.error("Purchase error:", error);
+            setLoading(false);
+            showToast("ক্রয় ব্যর্থ হয়েছে!", "error");
+        }
     };
 
     return (

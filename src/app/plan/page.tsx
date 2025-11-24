@@ -103,7 +103,7 @@ export default function PlanPage() {
                                     <span className="text-sm">অবশিষ্ট দিন:</span>
                                 </div>
                                 <span className={`font-bold text-lg ${daysRemaining > 10 ? 'text-primary' :
-                                        daysRemaining > 3 ? 'text-yellow-500' : 'text-red-500'
+                                    daysRemaining > 3 ? 'text-yellow-500' : 'text-red-500'
                                     }`}>
                                     {daysRemaining} দিন
                                 </span>
@@ -150,7 +150,7 @@ export default function PlanPage() {
 
                     {/* Upgrade Button */}
                     <Link
-                        href="/products"
+                        href="/"
                         className="w-full bg-primary text-primary-foreground font-bold py-4 rounded-xl hover:opacity-90 transition-opacity shadow-[0_0_20px_rgba(132,204,22,0.3)] flex items-center justify-center gap-2"
                     >
                         <Star className="w-5 h-5" />
@@ -172,7 +172,7 @@ export default function PlanPage() {
 
                     {/* Buy Plan Button */}
                     <Link
-                        href="/products"
+                        href="/"
                         className="w-full bg-primary text-primary-foreground font-bold py-4 rounded-xl hover:opacity-90 transition-opacity shadow-[0_0_20px_rgba(132,204,22,0.3)] flex items-center justify-center gap-2"
                     >
                         <Star className="w-5 h-5" />
